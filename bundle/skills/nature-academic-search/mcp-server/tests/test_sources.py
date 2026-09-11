@@ -389,18 +389,34 @@ class TestPubMedSearch:
         with pytest.raises(DataSourceError, match="Empty"):
             source.search("")
 
+    # //============XJQ(本次修改：保留旧的“无 email 必须报错”测试但注释掉，改为验证 email 可选)====================//
+    # @patch("sources.pubmed.get_config")
+    # def test_search_no_email_raises(self, mock_config):
+    #     cfg = MagicMock()
+    #     cfg.pubmed_email = ""
+    #     mock_config.return_value = cfg
+    #     from sources.pubmed import PubMedSource
+    #     from utils.errors import DataSourceError
+    #     source = PubMedSource()
+    #     with pytest.raises(DataSourceError, match="email"):
+    #         source.search("test query")
+    # //================XJQ(本次修改：保留旧的“无 email 必须报错”测试但注释掉，改为验证 email 可选 END===============//
+
     @patch("sources.pubmed.get_config")
-    def test_search_no_email_raises(self, mock_config):
-        cfg = MagicMock()
+    @patch("sources.pubmed._get")
+    def test_search_without_email_is_allowed(self, mock_get, mock_config):
+        cfg = _make_pubmed_config()
         cfg.pubmed_email = ""
         mock_config.return_value = cfg
+        esearch = MagicMock()
+        esearch.content = b"<eSearchResult><Count>0</Count><IdList /></eSearchResult>"
+        mock_get.return_value = esearch
 
         from sources.pubmed import PubMedSource
-        from utils.errors import DataSourceError
 
-        source = PubMedSource()
-        with pytest.raises(DataSourceError, match="email"):
-            source.search("test query")
+        result = PubMedSource().search("test query")
+        assert result["total"] == 0
+        assert result["results"] == []
 
     @patch("sources.pubmed.get_config")
     @patch("sources.pubmed._get")
@@ -567,7 +583,10 @@ class TestArxivSearch:
         called_params = mock_request.call_args[0][0]
         search_query = called_params["search_query"]
         assert "submittedDate:[" in search_query
-        assert "202401010000+TO+202406302359" in search_query
+        # //============XJQ(本次修改：保留旧的预编码 +TO+ 断言但注释掉，查询值现在由 _request 统一编码一次)====================//
+        # assert "202401010000+TO+202406302359" in search_query
+        # //================XJQ(本次修改：保留旧的预编码 +TO+ 断言但注释掉，查询值现在由 _request 统一编码一次 END===============//
+        assert "202401010000 TO 202406302359" in search_query
 
     @patch("sources.arxiv.get_config")
     @patch.object(
@@ -652,7 +671,10 @@ class TestArxivSearch:
         from sources.arxiv import ArxivSource
 
         result = ArxivSource._build_date_filter("2024-01-01", "2024-12-31")
-        assert result == "submittedDate:[202401010000+TO+202412312359]"
+        # //============XJQ(本次修改：保留旧的预编码日期断言但注释掉，修复双重编码后连接符保持原始空格)====================//
+        # assert result == "submittedDate:[202401010000+TO+202412312359]"
+        # //================XJQ(本次修改：保留旧的预编码日期断言但注释掉，修复双重编码后连接符保持原始空格 END===============//
+        assert result == "submittedDate:[202401010000 TO 202412312359]"
 
     def test_build_date_filter_only_from(self):
         from sources.arxiv import ArxivSource

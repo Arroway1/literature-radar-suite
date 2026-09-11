@@ -21,7 +21,9 @@
 
 ## Source Selection
 
-### Decision tree
+### Source set selection
+
+<!-- //============XJQ(本次修改：保留旧的领域主次决策树但注释掉；来源选择只决定覆盖范围，不规定优先级)====================//
 ```
 Topic is medical/clinical?
 ├─ Yes → PubMed primary, Google Scholar secondary
@@ -29,6 +31,17 @@ Topic is medical/clinical?
     ├─ Yes → arXiv primary, Semantic Scholar secondary
     └─ No → CrossRef primary, Semantic Scholar secondary
 ```
+//================XJQ(本次修改：保留旧的领域主次决策树但注释掉；来源选择只决定覆盖范围，不规定优先级 END===============// -->
+
+```
+Topic is a biomedical/MRI search?
+├─ Yes → run every requested source independently; default public set: PubMed + CrossRef + OpenAlex + arXiv
+└─ Other topic → run every source explicitly selected by the user and record coverage/reliability notes per source
+```
+
+Source selection determines coverage, not a primary/secondary order. Repair a
+failed source through its own official route and keep the source-level failure
+visible in the output.
 
 ### Journal scope awareness
 - Nature Portfolio journals: use `nature.com` domain filter

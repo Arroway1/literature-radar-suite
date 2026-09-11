@@ -13,6 +13,13 @@ import argparse
 import datetime as dt
 import json
 import re
+# ============XJQ(generate tokenized localhost PDF opener artifacts)====================
+import secrets
+import sys
+# ================XJQ(generate tokenized localhost PDF opener artifacts)END===============
+# ============XJQ(normalize stable reading-note paper identities)====================
+import unicodedata
+# ================XJQ(normalize stable reading-note paper identities)END===============
 from pathlib import Path
 from typing import Any
 
@@ -252,6 +259,199 @@ def normalize_papers(raw_papers: list[dict[str, Any]], limit: int | None = None)
             }
         )
     return papers
+
+
+# ============XJQ(load and resolve persistent reading-note sidecars without rank matching)====================
+def normalize_doi(value: Any) -> str:
+    text = clean_text(value).casefold()
+    text = re.sub(r"^doi\s*:\s*", "", text)
+    text = re.sub(r"^https?://(?:dx\.)?doi\.org/", "", text)
+    text = text.rstrip(". ,;\t\r\n")
+    opener_for = {")": "(", "]": "[", "}": "{"}
+    while text and text[-1] in opener_for:
+        closer = text[-1]
+        if text.count(closer) <= text.count(opener_for[closer]):
+            break
+        text = text[:-1]
+    return text
+
+
+def normalize_identity_text(value: Any) -> str:
+    text = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    return " ".join("".join(char if char.isalnum() else " " for char in text).split())
+
+
+def first_author_token(value: Any) -> str:
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    if isinstance(value, dict):
+        family = value.get("family") or value.get("last") or value.get("last_name")
+        given = value.get("given") or value.get("first") or value.get("first_name")
+        value = " ".join(str(part) for part in (given, family) if part)
+    first_author = re.split(r"[;；]", str(value or ""), maxsplit=1)[0]
+    tokens = normalize_identity_text(first_author).split()
+    return tokens[-1] if tokens else ""
+
+
+def stable_paper_key(paper: dict[str, Any]) -> str:
+    doi = normalize_doi(paper.get("doi_url") or paper.get("doi"))
+    if doi:
+        return f"doi:{doi}"
+    title = normalize_identity_text(paper.get("title"))
+    author = first_author_token(paper.get("authors") or paper.get("first_author"))
+    if not title or not author:
+        return ""
+    return f"title:{title}|author:{author}"
+
+
+# ============XJQ(generate a local-only allowlist and hidden helper launcher)====================
+def _read_existing_opener_token(manifest_path: Path) -> str:
+    if not manifest_path.is_file():
+        return ""
+    try:
+        payload = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return ""
+    token = payload.get("token") if isinstance(payload, dict) else None
+    return token if isinstance(token, str) and len(token) >= 32 else ""
+
+
+def _is_readable_pdf(path: Path) -> bool:
+    try:
+        if path.suffix.lower() != ".pdf" or not path.is_file():
+            return False
+        with path.open("rb") as stream:
+            return stream.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
+def write_pdf_opener_artifacts(
+    output_dir: Path,
+    dashboard_stem: str,
+    papers: list[dict[str, Any]],
+    port: int = 8765,
+) -> dict[str, str]:
+    manifest_path = (output_dir / f"{dashboard_stem}-pdf-helper.json").resolve()
+    token = _read_existing_opener_token(manifest_path) or secrets.token_urlsafe(32)
+    allowlist: dict[str, str] = {}
+    for paper in papers:
+        raw_path = clean_text(paper.get("local_pdf_path"))
+        if not raw_path:
+            continue
+        candidate = Path(raw_path)
+        if _is_readable_pdf(candidate):
+            allowlist[str(paper["paper_key"])] = str(candidate.resolve())
+    write_json(
+        manifest_path,
+        {
+            "schema_version": 1,
+            "token": token,
+            "papers": allowlist,
+        },
+    )
+
+    helper_script = Path(__file__).with_name("pdf_open_helper.py").resolve()
+    python_executable = Path(sys.executable).resolve()
+    pythonw_executable = python_executable.with_name("pythonw.exe")
+    if not pythonw_executable.is_file():
+        pythonw_executable = python_executable
+    start_file = (output_dir / "start-pdf-helper.cmd").resolve()
+    start_file.write_text(
+        "\n".join(
+            [
+                "@echo off",
+                "chcp 65001 >nul",
+                f'start "" /b "{pythonw_executable}" "{helper_script}" --manifest "{manifest_path}" --port {port}',
+                "",
+            ]
+        ),
+        encoding="utf-8-sig",
+    )
+    return {
+        "endpoint": f"http://127.0.0.1:{port}",
+        "token": token,
+        "manifest": manifest_path.name,
+        "start_file": start_file.name,
+    }
+# ================XJQ(generate a local-only allowlist and hidden helper launcher)END===============
+
+
+def load_reading_notes(papers_path: Path, papers: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    sidecar_path = papers_path.parent / "reading-notes.json"
+    # ============XJQ(assign stable browser identities and detect ambiguous sidecar matches)====================
+    papers_by_key: dict[str, list[dict[str, Any]]] = {}
+    for paper in papers:
+        identity_key = stable_paper_key(paper)
+        if identity_key:
+            papers_by_key.setdefault(identity_key, []).append(paper)
+    for paper in papers:
+        identity_key = stable_paper_key(paper)
+        if identity_key and len(papers_by_key.get(identity_key, [])) == 1:
+            paper["paper_key"] = identity_key
+        else:
+            paper["paper_key"] = f"{identity_key or 'rank'}|rank:{paper['rank']}"
+    # ================XJQ(assign stable browser identities and detect ambiguous sidecar matches)END===============
+    if not sidecar_path.exists():
+        return {}
+    payload = json.loads(sidecar_path.read_text(encoding="utf-8-sig"))
+    # Original source:
+    # if not isinstance(payload, dict) or payload.get("schema_version") != 1 or not isinstance(payload.get("papers"), dict):
+    # ============XJQ(reject boolean and non-integer sidecar schema versions)====================
+    schema_version = payload.get("schema_version") if isinstance(payload, dict) else None
+    if (
+        not isinstance(payload, dict)
+        or isinstance(schema_version, bool)
+        or not isinstance(schema_version, int)
+        or schema_version != 1
+        or not isinstance(payload.get("papers"), dict)
+    ):
+    # ================XJQ(reject boolean and non-integer sidecar schema versions)END===============
+        raise ValueError(f"Unsupported reading-notes.json schema: {sidecar_path}")
+
+    sidecar_papers = payload["papers"]
+    # ============XJQ(hard-stop ambiguous persistent-note identities)====================
+    ambiguous_keys = sorted(
+        key for key in sidecar_papers if key in papers_by_key and len(papers_by_key[key]) != 1
+    )
+    if ambiguous_keys:
+        raise ValueError(
+            "Ambiguous reading-notes.json paper identity matches multiple dashboard cards: "
+            + ", ".join(ambiguous_keys)
+        )
+    # ================XJQ(hard-stop ambiguous persistent-note identities)END===============
+    resolved: dict[str, dict[str, Any]] = {}
+    for paper in papers:
+        paper_key = stable_paper_key(paper)
+        row = sidecar_papers.get(paper_key)
+        if not paper_key or not isinstance(row, dict):
+            continue
+        status = row.get("reading_status")
+        if status not in {"reading", "read"}:
+            continue
+        blocks = []
+        raw_blocks = row.get("note_blocks")
+        if isinstance(raw_blocks, list):
+            for block in raw_blocks:
+                if not isinstance(block, dict):
+                    continue
+                block_id = block.get("id")
+                created_at = block.get("created_at")
+                content = block.get("content")
+                if not all(isinstance(value, str) and value.strip() for value in (block_id, created_at, content)):
+                    continue
+                blocks.append({"id": block_id, "created_at": created_at, "content": content})
+        local_pdf_path = clean_text(row.get("local_pdf_path"))
+        if local_pdf_path:
+            paper["local_pdf_path"] = local_pdf_path
+        resolved[str(paper["rank"])] = {
+            "paper_key": paper_key,
+            "s": status,
+            "local_pdf_path": local_pdf_path,
+            "note_blocks": blocks,
+        }
+    return resolved
+# ================XJQ(load and resolve persistent reading-note sidecars without rank matching)END===============
 
 
 def paper_delta_key(paper: dict[str, Any]) -> str:
@@ -545,6 +745,15 @@ __SHARED_CSS__
     .cards { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
     .card { padding:14px 16px 13px; border-radius:12px; box-shadow:none; cursor:pointer; border-left:3px solid var(--pc, var(--line));
       transition:border-color .16s ease, transform .16s ease, box-shadow .16s ease; }
+    /* Original source had no read-card background or top note PDF-path control. */
+    /* ============XJQ(mark read cards and expose a readable local-paper path)==================== */
+    .card.is-read { background:rgba(255,139,139,.16); background:color-mix(in srgb, #ff8b8b 16%, var(--panel)); }
+    :root[data-theme="dark"] .card.is-read { background:rgba(255,139,139,.10); background:color-mix(in srgb, #ff8b8b 10%, var(--panel)); }
+    .note-pdf-path { display:block; width:100%; margin:8px 0 10px; padding:8px 10px; border:1px solid var(--line);
+      border-radius:8px; background:var(--panel-2); color:var(--link); font-size:12px; line-height:1.45;
+      text-align:left; overflow-wrap:anywhere; cursor:pointer; }
+    .note-pdf-path:hover { border-color:var(--line-strong); }
+    /* ================XJQ(mark read cards and expose a readable local-paper path)END=============== */
     .card:hover { border-color:var(--line-strong); border-left-color:var(--pc, var(--line-strong)); transform:translateY(-2px); box-shadow:var(--shadow); }
     .card-eyebrow { display:flex; gap:8px; align-items:center; color:var(--muted); font-size:11.5px; min-width:0; }
     .card-eyebrow .rankno { font-variant-numeric:tabular-nums; font-weight:650; opacity:.7; flex-shrink:0; }
@@ -747,7 +956,90 @@ __SHARED_JS__
   const assignments = spec.paper_assignments || {};
   const R = 67, C = 2 * Math.PI * R;
   const esc = S.escapeHtml, B = S.B;
-  const notes = S.initNotes(`slr-notes:${spec.title || "dashboard"}|${papers.length}`);
+  // Original source:
+  // const notes = S.initNotes(`slr-notes:${spec.title || "dashboard"}|${papers.length}`);
+  /* Previous implementation stored browser state by display rank:
+  function initNotesWithSeeds(storageKey, seeds) {
+    const seededNotes = S.initNotes(storageKey);
+    Object.entries(seeds || {}).forEach(([rank, seed]) => {
+      const current = seededNotes.get(rank);
+      seededNotes.set(rank, current);
+    });
+    return seededNotes;
+  }
+  */
+  // ============XJQ(store browser notes by stable paper identity and migrate legacy rank entries)====================
+  function initNotesWithSeeds(storageKey, legacyStorageKey, seeds, paperList) {
+    const stableNotes = S.initNotes(storageKey);
+    const legacyNotes = S.initNotes(legacyStorageKey);
+    const paperKeys = new Map((paperList || []).map(paper => [String(paper.rank), String(paper.paper_key || `rank:${paper.rank}`)]));
+    const keyForRank = rank => paperKeys.get(String(rank)) || `rank:${rank}`;
+    const hasState = entry => !!entry && Object.keys(entry).length > 0;
+
+    (paperList || []).forEach(paper => {
+      const rank = String(paper.rank);
+      const paperKey = keyForRank(rank);
+      if (!hasState(stableNotes.get(paperKey))) {
+        const legacy = legacyNotes.get(rank);
+        if (hasState(legacy)) stableNotes.set(paperKey, legacy);
+      }
+    });
+
+    Object.entries(seeds || {}).forEach(([rank, seed]) => {
+      if (!seed || typeof seed !== "object") return;
+      const paperKey = keyForRank(rank);
+      const current = stableNotes.get(paperKey);
+      const noteBlockIds = Array.isArray(current.noteBlockIds) ? current.noteBlockIds.map(String) : [];
+      const seen = new Set(noteBlockIds);
+      let mergedNote = String(current.note || "");
+      (Array.isArray(seed.note_blocks) ? seed.note_blocks : []).forEach(block => {
+        if (!block || seen.has(String(block.id || ""))) return;
+        const blockId = String(block.id || "");
+        const content = String(block.content || "");
+        if (!blockId || !content) return;
+        mergedNote += (mergedNote.trim() ? "\n\n" : "") + content;
+        noteBlockIds.push(blockId);
+        seen.add(blockId);
+      });
+      let mergedStatus = current.s || "";
+      if (seed.s === "read") mergedStatus = "read";
+      else if (seed.s === "reading" && !["reading", "read"].includes(mergedStatus)) mergedStatus = "reading";
+      stableNotes.set(paperKey, { s: mergedStatus, note: mergedNote, noteBlockIds });
+    });
+
+    return {
+      key: storageKey,
+      get(rank) { return stableNotes.get(keyForRank(rank)); },
+      set(rank, patch) { stableNotes.set(keyForRank(rank), patch); },
+      cycle(rank) {
+        const states = ["", "reading", "read"];
+        const current = this.get(rank).s || "";
+        const next = states[(states.indexOf(current) + 1) % states.length];
+        this.set(rank, { s: next });
+        return next;
+      },
+      counts(list) {
+        let read = 0, reading = 0, star = 0;
+        (list || []).forEach(paper => {
+          const entry = this.get(paper.rank);
+          if (entry.s === "read") read += 1; else if (entry.s === "reading") reading += 1;
+          if (entry.star) star += 1;
+        });
+        return { read, reading, star };
+      },
+      matches(rank, filter) {
+        const entry = this.get(rank);
+        if (!filter) return true;
+        if (filter === "starred") return !!entry.star;
+        if (filter === "unread") return !(entry.s === "read" || entry.s === "reading");
+        return (entry.s || "") === filter;
+      },
+    };
+  }
+  const legacyNotesKey = `slr-notes:${spec.title || "dashboard"}|${papers.length}`;
+  const stableNotesKey = `slr-notes-v2:${spec.title || "dashboard"}`;
+  const notes = initNotesWithSeeds(stableNotesKey, legacyNotesKey, data.reading_notes || {}, papers);
+  // ================XJQ(store browser notes by stable paper identity and migrate legacy rank entries)END===============
 
   const state = { q: "", theme: null, method: null, journal: null, month: null, pdf: null, read: null, sort: "rank" };
   let activeRank = null;
@@ -1095,8 +1387,11 @@ __SHARED_JS__
     }
     box.innerHTML = shown.map(p => {
       const entry = notes.get(p.rank);
+      // Original source:
+      // <article class="card" role="button" tabindex="0" data-rank="${esc(p.rank)}" style="--pc:${colorFor(themeDefs, paperTheme(p))}">
+      // ============XJQ(render merged read status on each paper card)====================
       return `
-      <article class="card" role="button" tabindex="0" data-rank="${esc(p.rank)}" style="--pc:${colorFor(themeDefs, paperTheme(p))}">
+      <article class="card${entry.s === "read" ? " is-read" : ""}" role="button" tabindex="0" data-rank="${esc(p.rank)}" data-reading-status="${esc(entry.s || "unread")}" style="--pc:${colorFor(themeDefs, paperTheme(p))}">
         <div class="card-eyebrow">
           <span class="rankno">#${esc(p.rank)}</span>
           ${p.is_new ? `<span class="tag new">NEW</span>` : ""}
@@ -1119,6 +1414,7 @@ __SHARED_JS__
           ${S.starBtnHtml(p.rank, entry)}
         </div>
       </article>`;
+      // ================XJQ(render merged read status on each paper card)END===============
     }).join("");
     box.querySelectorAll(".card").forEach(card => {
       card.addEventListener("click", e => {
@@ -1246,6 +1542,20 @@ __SHARED_JS__
     ].join("");
     const notesBox = document.getElementById("detailNotes");
     notesBox.innerHTML = S.notesPanelHtml(activeRank, notes.get(activeRank));
+    // Original source continued directly to S.bindNotesPanel after notesPanelHtml rendered.
+    // ============XJQ(insert the full local-paper path immediately below My Notes)====================
+    const notesHeading = notesBox.querySelector(".notes-block h3");
+    if (notesHeading && paper.local_pdf_path) {
+      const notePdfPath = document.createElement("button");
+      notePdfPath.type = "button";
+      notePdfPath.className = "note-pdf-path";
+      notePdfPath.textContent = `${B("本地文献", "Local paper")} · ${paper.local_pdf_path}`;
+      notePdfPath.title = `${B("打开本地文献", "Open local paper")} · ${paper.local_pdf_path}`;
+      notePdfPath.setAttribute("aria-label", `${B("打开本地文献", "Open local paper")} · ${paper.local_pdf_path}`);
+      notePdfPath.addEventListener("click", () => window.location.assign(pdfLauncherUrl(paper)));
+      notesHeading.insertAdjacentElement("afterend", notePdfPath);
+    }
+    // ================XJQ(insert the full local-paper path immediately below My Notes)END===============
     S.bindNotesPanel(notesBox, activeRank, notes, quiet => {
       S.renderReadbar(document.getElementById("readbar"), papers, notes);
       if (!quiet) renderCards();
@@ -1404,13 +1714,23 @@ DASHBOARD_HTML = (
 def build_dashboard(args: argparse.Namespace) -> None:
     papers_path = Path(args.papers)
     payload = read_payload(papers_path)
+    # Original source:
+    # papers = normalize_papers(payload.get("papers", []), args.limit)
+    # ============XJQ(resolve reading-note sidecar after paper normalization)====================
     papers = normalize_papers(payload.get("papers", []), args.limit)
+    reading_notes = load_reading_notes(papers_path, papers)
+    # ================XJQ(resolve reading-note sidecar after paper normalization)END===============
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     dashboard_file = args.dashboard_name if args.dashboard_name.endswith(".html") else f"{args.dashboard_name}.html"
     data_file = Path(dashboard_file).with_suffix("").name + "-data.js"
     details_file = Path(dashboard_file).with_suffix("").name + "-details.js"
     pdf_open_file = Path(dashboard_file).with_suffix("").name + "-pdf-open.html"
+    # Original source proceeded directly from pdf_open_file to title.
+    # ============XJQ(create localhost opener configuration before serializing dashboard data)====================
+    dashboard_stem = Path(dashboard_file).with_suffix("").name
+    pdf_opener = write_pdf_opener_artifacts(output_dir, dashboard_stem, papers)
+    # ================XJQ(create localhost opener configuration before serializing dashboard data)END===============
     title = args.title or clean_text(payload.get("config", {}).get("topic")) or "Systematic Literature Review"
     subtitle = args.subtitle or "Bilingual classification, article notes, journal evidence, and local PDF links."
     spec = load_spec(Path(args.spec), papers, title, subtitle)
@@ -1428,6 +1748,14 @@ def build_dashboard(args: argparse.Namespace) -> None:
         "papers": papers,
         "spec": {key: spec[key] for key in ("title", "subtitle", "layout", "theme_definitions", "subtheme_definitions", "method_definitions", "paper_assignments")},
         "new_count": len(delta.get("new_papers") or []),
+        # Original source had no reading_notes payload field.
+        # ============XJQ(expose resolved reading-note seeds in inline and external dashboard data)====================
+        "reading_notes": reading_notes,
+        # ================XJQ(expose resolved reading-note seeds in inline and external dashboard data)END===============
+        # Original source had no pdf_opener payload field.
+        # ============XJQ(expose tokenized loopback PDF opener configuration)====================
+        "pdf_opener": pdf_opener,
+        # ================XJQ(expose tokenized loopback PDF opener configuration)END===============
     }
     if citations:
         data_payload["citations"] = citations

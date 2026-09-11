@@ -230,6 +230,12 @@ git pull --ff-only
 
 <code>bundle-manifest.json</code> 是套件组成、版本和上游快照的记录；更新组件时应同步更新该文件并运行验证脚本。
 
+### v0.1.2 · 2026-09-11
+
+- PubMed、Crossref、OpenAlex 与 arXiv 改为平级独立检索，并保留每个来源的状态与错误信息。
+- 支持将精读笔记和已读状态持久同步到文献 Dashboard。
+- 新增仅监听 <code>127.0.0.1</code> 的本机 PDF 助手，可通过令牌和文献白名单一键调用系统默认阅读器。
+
 ## 致谢
 
 <sub>

@@ -2,6 +2,7 @@
 
 ## Source routing
 
+<!-- //============XJQ(本次修改：保留旧的 T1→T2→T3 固定优先级路由表但注释掉；用户指定来源必须平级独立执行)====================//
 See [Source Tiers & Reliability](../../references/source-tiers.md) for the complete reliability classification and fallback routing rules. The T1→T2→T3 fallback chain is the standard execution order across all workflows.
 
 Quick guide:
@@ -14,6 +15,20 @@ Quick guide:
 | Exhaustive review | PubMed + CrossRef + arXiv | Semantic Scholar + bioRxiv/medRxiv | WoS / Scopus |
 | Citation count sensitive | Semantic Scholar | CrossRef | — |
 | Chinese literature | — | — | CNKI / 万方 (manual) |
+//================XJQ(本次修改：保留旧的 T1→T2→T3 固定优先级路由表 END===============// -->
+
+See [Source Tiers & Reliability](../../references/source-tiers.md) for coverage and access notes. Reliability tiers annotate API structure, coverage, rate limits, and peer-review status; they do not define a source priority queue.
+
+For a discovery request, PubMed, CrossRef, OpenAlex, and arXiv are equal-priority peer sources when selected. Execute each selected source independently, keep `searched`, `status`, `record_count`, `error`, and `ca_bundle` per source, then deduplicate and merge. A failed source may be retried or repaired through its own official endpoint/fallback, but it must not be silently replaced by another source.
+
+Quick guide:
+
+| User need | Run independently when selected | Record separately |
+|-----------|----------------------------------|-------------------|
+| Biomedical / MRI | PubMed + CrossRef + OpenAlex + arXiv | source status, query, record count, error |
+| Cross-disciplinary | PubMed + CrossRef + OpenAlex + arXiv | coverage and identifier provenance |
+| Preprints / methods | arXiv plus the other requested sources | preprint status and retrieval mode |
+| Exhaustive review | all four public sources, plus explicitly requested paid/extended sources | per-source failures and deduplication provenance |
 
 ## Environment setup
 
@@ -46,34 +61,59 @@ Run before batch operations to verify API endpoints are reachable.
 
 The format converter (`scripts/format-converter.py`) uses Python stdlib only — no extra dependencies. Run `python scripts/format-converter.py --test` to verify the conversion pipeline.
 
+<!-- //============XJQ(本次修改：保留旧的 OpenAlex-only no-MCP 说明但注释掉；它不能证明 PubMed/arXiv 已实际执行)====================//
 ### No-MCP fallback (standalone search)
 
-When the MCP server is not mounted (plain CLI use, skill auto-discovery, CI), the search workflow still runs via two stdlib-only scripts that hit public HTTP APIs directly — the same pattern `nature-citation/scripts/nature_citation.py` uses for CrossRef:
+When the MCP server is not mounted, use `scripts/academic_search.py` for the
+OpenAlex author/query utility and `scripts/format-converter.py` for citation
+conversion. The old OpenAlex-only discovery path did not constitute a
+four-source search.
+//================XJQ(本次修改：保留旧的 OpenAlex-only no-MCP 说明 END===============// -->
 
-- **Discovery** — `scripts/academic_search.py` queries OpenAlex (free, no API key). OpenAlex indexes CrossRef, PubMed and arXiv-deposited works, so one endpoint covers journals and preprints for keyword/author search, with relevance re-ranking and author disambiguation (`--affiliation` / `--orcid` / `--list-authors`). Returns ranked JSON (title, DOI, authors, year, citations, abstract).
-- **Download / convert** — `scripts/format-converter.py` turns the chosen DOIs/PMIDs/arXiv IDs into `.ris`/`.bib`/`.enw`/`.nbib` (CrossRef + PubMed + arXiv, also stdlib-only).
+### No-MCP equal-source search (standalone)
+
+When the MCP server is not mounted, call `scripts/multi_source_search.py`.
+It directly executes PubMed, CrossRef, OpenAlex, and arXiv as peer sources;
+the JSON envelope records each source's `searched`, `status`, `record_count`,
+`error`, and selected `ca_bundle`. The arXiv adapter uses its Atom API with
+verified TLS and, on API rate limiting/short outages, the official
+`arxiv.org/search/` HTML route with `retrieval_mode=arxiv-html-search`.
 
 ```bash
-# discover, then export the picks
-python scripts/academic_search.py "graph neural network potentials" --limit 10 --sort cited_by_count --mailto you@example.com
+# run all four sources independently; do not omit a source because another succeeds
+python scripts/multi_source_search.py "GRE fat saturation MRI" --limit 20 --output results.json
+# verify PubMed and arXiv each returned at least one record
+python scripts/multi_source_search.py "fat saturation MRI" --sources pubmed,arxiv --limit 5 --smoke-test
+# convert selected identifiers after review
 python scripts/format-converter.py --doi 10.1103/physrevlett.120.143001 --format ris
 ```
 
-Be polite to the OpenAlex pool: pass `--mailto` or set `OPENALEX_MAILTO` / `CROSSREF_MAILTO`. Each script reports per-source failures (HTTP 429, timeout, network) on stderr and exits non-zero, so a caller treats each source independently and continues with another tool. This fallback covers the same T1→T2→T3 sources for *discovery* via OpenAlex; the MCP path remains preferred when available (per-source tool selection, Semantic Scholar / Scopus providers).
+Use `--ca-bundle <trusted.pem>` or `ACADEMIC_SEARCH_CA_BUNDLE` when the
+runtime's default trust store is incomplete. Certificate verification is never
+disabled. The MCP and no-MCP paths both keep PubMed/arXiv failures visible;
+OpenAlex is not silently substituted for either source. `academic_search.py`
+remains available for its author disambiguation and OpenAlex-only use cases.
 
 ### MCP server runtime
 
 Use uv to start the MCP server in an isolated dependency environment:
 
 ```bash
-uv run --no-project --directory <mcp-server> --with "mcp>=1.0.0,<2.0.0" --with "requests>=2.28.0,<3.0.0" --with "toml>=0.10.2,<2.0.0" --with "lxml>=4.9.0,<6.0.0" --with "pybliometrics>=4.4.1,<5.0.0" python academic_search_server.py
+uv run --no-project --directory <mcp-server> --with "mcp>=1.0.0,<2.0.0" --with "requests>=2.28.0,<3.0.0" --with "certifi>=2024.0.0,<2027.0.0" --with "toml>=0.10.2,<2.0.0" --with "lxml>=4.9.0,<6.0.0" --with "pybliometrics>=4.4.1,<5.0.0" python academic_search_server.py
 ```
 
-`search_papers` defaults to CrossRef, PubMed, and arXiv. Scopus / ScienceDirect are opt-in providers: include `scopus` / `sciencedirect` in `sources`, or call their dedicated tools. These calls use the local pybliometrics config at `~/.config/pybliometrics.cfg` and may consume Elsevier API quota.
+`search_papers` defaults to the three MCP public sources CrossRef, PubMed, and
+arXiv, with no source priority; every requested source is executed and its
+failure is returned separately. The no-MCP script additionally includes
+OpenAlex. Scopus / ScienceDirect are opt-in providers: include them in
+`sources`, or call their dedicated tools. These calls use the local
+pybliometrics config at `~/.config/pybliometrics.cfg` and may consume Elsevier
+API quota. PubMed email is optional; set `PUBMED_EMAIL` only to identify the
+NCBI polite-pool request.
 
 ## Error handling
 
-- **MCP tool unavailable**: report specific failure, continue with remaining tools. If the whole MCP server is absent, switch to the No-MCP fallback (`scripts/academic_search.py` + `scripts/format-converter.py`) above.
+- **MCP tool unavailable**: report the specific source failure, continue with every remaining requested source, and retain the failed source in the result envelope. If the whole MCP server is absent, switch to `scripts/multi_source_search.py` above; use `academic_search.py` only for its OpenAlex author/query utility.
 - **No results**: broaden terms, try alternative sources, suggest user refine query.
 - **Script failure (2x)**: fall back to manual generation from MCP-fetched metadata.
 

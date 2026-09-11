@@ -24,11 +24,12 @@
 
 环境变量：
 
-- `PUBMED_EMAIL`：必填，NCBI 要求。
+- `PUBMED_EMAIL`：可选；用于礼貌池标识，不配置也会执行 PubMed 检索。
 - `NCBI_API_KEY`：可选，用于提升速率限制。
+- `ACADEMIC_SEARCH_CA_BUNDLE`：可选；当运行时默认信任库缺少证书链时，指向可信 PEM CA bundle。不会关闭证书校验。
 - Elsevier / Scopus / ScienceDirect：复用 `pybliometrics` 配置文件，默认位置为 `~/.config/pybliometrics.cfg`。
 
-`search_papers` 默认检索 CrossRef、PubMed 和 arXiv。Scopus / ScienceDirect 是可选 provider：只有在 `sources` 显式传入 `scopus` / `sciencedirect`，或调用专用 Scopus / ScienceDirect 工具时，才会访问 Elsevier API。
+`search_papers` 默认平级检索 CrossRef、PubMed 和 arXiv；每个请求来源独立执行并在 `errors` 中保留失败，不会因为某一来源成功就跳过其他来源。arXiv API 限流或短时不可用时，会尝试同一官方域名的 HTML 搜索页并标注检索方式。Scopus / ScienceDirect 是可选 provider：只有在 `sources` 显式传入 `scopus` / `sciencedirect`，或调用专用 Scopus / ScienceDirect 工具时，才会访问 Elsevier API。
 
 这样可以避免默认搜索无意消耗 Elsevier API 配额；若本机缺少 `pybliometrics` 配置，会在返回 JSON 的 `errors` 字段中给出对应数据源错误。
 

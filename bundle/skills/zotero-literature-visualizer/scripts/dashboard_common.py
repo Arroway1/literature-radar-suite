@@ -978,6 +978,11 @@ __SHARED_CSS__
     .actions { display:flex; flex-wrap:wrap; gap:8px; margin:16px 0; }
     .actions a, .actions button { display:inline-flex; align-items:center; border:1px solid var(--line); border-radius:9px; min-height:36px; padding:8px 12px; background:var(--panel); color:var(--link); text-decoration:none; cursor:pointer; }
     .actions .primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+    /* ============XJQ(show safe localhost helper availability and action state)==================== */
+    .actions button:disabled { cursor:not-allowed; opacity:.58; }
+    .helper-status.ok { color:var(--ok); }
+    .helper-status.error { color:var(--warn); }
+    /* ================XJQ(show safe localhost helper availability and action state)END=============== */
     code { display:block; white-space:pre-wrap; overflow-wrap:anywhere; border:1px solid var(--line); border-radius:9px; padding:10px; background:var(--panel-2); color:var(--ink); font-size:12px; }
   </style>
 </head>
@@ -986,14 +991,22 @@ __SHARED_CSS__
   <h1 id="title">Loading PDF...</h1>
   <p class="meta" id="meta"></p>
   <div class="actions" id="actions"></div>
-  <p class="note">如果 in-app browser 的 PDF viewer 黑屏，请用“下载 PDF”或“复制文件路径”在 Edge/Chrome/Adobe Reader 打开。<br>If the in-app browser PDF viewer stays black, download the PDF or copy the path and open it in a desktop reader.</p>
+  <!-- Original source: <p class="note">如果 in-app browser 的 PDF viewer 黑屏，请用“下载 PDF”或“复制文件路径”在 Edge/Chrome/Adobe Reader 打开。<br>If the in-app browser PDF viewer stays black, download the PDF or copy the path and open it in a desktop reader.</p> -->
+  <!-- ============XJQ(report localhost helper readiness without relying on native PDF rendering)==================== -->
+  <p class="note helper-status" id="helperStatus">正在检测本机 PDF 助手… / Checking local PDF helper…</p>
+  <!-- ================XJQ(report localhost helper readiness without relying on native PDF rendering)END=============== -->
   <code id="path"></code>
 </article></main>
 <script src="__DATA_FILE__"></script>
 <script>
   const params = new URLSearchParams(location.search);
   const rank = params.get("rank");
-  const papers = (window.__SLR_DASHBOARD_DATA__ && window.__SLR_DASHBOARD_DATA__.papers) || [];
+  // Original source: const papers = (window.__SLR_DASHBOARD_DATA__ && window.__SLR_DASHBOARD_DATA__.papers) || [];
+  // ============XJQ(read tokenized localhost opener configuration alongside papers)====================
+  const dashboardData = window.__SLR_DASHBOARD_DATA__ || {};
+  const papers = dashboardData.papers || [];
+  const opener = dashboardData.pdf_opener || {};
+  // ================XJQ(read tokenized localhost opener configuration alongside papers)END===============
   const paper = papers.find(item => String(item.rank) === String(rank));
   function escapeHtml(value) {
     return String(value || "").replace(/[&<>"']/g, ch => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", "\"":"&quot;", "'":"&#39;" }[ch]));
@@ -1007,12 +1020,61 @@ __SHARED_CSS__
     document.getElementById("title").textContent = `#${paper.rank} ${paper.title}`;
     document.getElementById("meta").textContent = `${paper.journal || "Metadata missing"} · ${paper.publication_date || ""}`;
     document.getElementById("path").textContent = paper.local_pdf_path || "";
+    // Original source:
+    // document.getElementById("actions").innerHTML = [
+    //   pdfHref ? `<a class="primary" href="${pdfHref}">直接打开 PDF / Open PDF</a>` : "",
+    //   pdfHref ? `<a href="${pdfHref}" download>下载 PDF / Download PDF</a>` : "",
+    //   `<button type="button" id="copyPath">复制文件路径 / Copy path</button>`,
+    //   `<a href="__DASHBOARD_FILE__#paper=${encodeURIComponent(paper.rank)}">返回 Dashboard / Back</a>`
+    // ].filter(Boolean).join("");
+    // ============XJQ(open allowlisted PDFs through the local helper and retain fallbacks)====================
     document.getElementById("actions").innerHTML = [
-      pdfHref ? `<a class="primary" href="${pdfHref}">直接打开 PDF / Open PDF</a>` : "",
+      `<button class="primary" type="button" id="openSystemPdf" disabled>正在检测本机助手 / Checking local helper</button>`,
+      `<a href="${escapeHtml(opener.start_file || "start-pdf-helper.cmd")}">启动本机助手 / Start helper</a>`,
+      pdfHref ? `<a href="${pdfHref}">浏览器直接打开（可能不兼容）/ Direct browser open</a>` : "",
       pdfHref ? `<a href="${pdfHref}" download>下载 PDF / Download PDF</a>` : "",
       `<button type="button" id="copyPath">复制文件路径 / Copy path</button>`,
       `<a href="__DASHBOARD_FILE__#paper=${encodeURIComponent(paper.rank)}">返回 Dashboard / Back</a>`
     ].filter(Boolean).join("");
+    const helperStatus = document.getElementById("helperStatus");
+    const openSystemPdf = document.getElementById("openSystemPdf");
+    const validEndpoint = typeof opener.endpoint === "string" && /^http:\/\/127\.0\.0\.1:\d+$/.test(opener.endpoint);
+    function setHelperStatus(message, kind) {
+      helperStatus.textContent = message;
+      helperStatus.className = `note helper-status ${kind || ""}`;
+    }
+    async function checkHelper() {
+      if (!validEndpoint || !opener.token || !paper.paper_key) throw new Error("Missing local helper configuration");
+      const response = await fetch(`${opener.endpoint}/health`, { cache: "no-store" });
+      if (!response.ok) throw new Error(`Health check failed: HTTP ${response.status}`);
+      openSystemPdf.disabled = false;
+      openSystemPdf.textContent = "用系统阅读器打开 / Open in system reader";
+      setHelperStatus("本机 PDF 助手已就绪。/ Local PDF helper is ready.", "ok");
+    }
+    openSystemPdf.addEventListener("click", async () => {
+      openSystemPdf.disabled = true;
+      setHelperStatus("正在请求 Windows 打开 PDF… / Asking Windows to open the PDF…", "");
+      try {
+        const response = await fetch(`${opener.endpoint}/open`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token: opener.token, paper_key: paper.paper_key })
+        });
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+        setHelperStatus("已交给 Windows 默认 PDF 阅读器。/ Opened in the Windows default PDF reader.", "ok");
+      } catch (error) {
+        setHelperStatus(`打开失败：${error.message}。请先运行 start-pdf-helper.cmd。 / Open failed; start the local helper first.`, "error");
+      } finally {
+        openSystemPdf.disabled = false;
+      }
+    });
+    checkHelper().catch(() => {
+      openSystemPdf.disabled = true;
+      openSystemPdf.textContent = "本机助手未运行 / Helper unavailable";
+      setHelperStatus("请先运行 start-pdf-helper.cmd，再刷新本页。/ Start the local PDF helper, then refresh this page.", "error");
+    });
+    // ================XJQ(open allowlisted PDFs through the local helper and retain fallbacks)END===============
     document.getElementById("copyPath").addEventListener("click", async () => {
       try { await navigator.clipboard.writeText(paper.local_pdf_path || ""); } catch (e) {}
       document.getElementById("copyPath").textContent = "已复制 / Copied";

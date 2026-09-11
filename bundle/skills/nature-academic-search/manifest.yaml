@@ -36,7 +36,7 @@ axes:
 
 references:
   on_demand:
-    - condition: full source reliability tiers (T1/T2/T3) and fallback routing rules
+    - condition: source reliability/access annotations and source-specific fallback routes
       path: references/source-tiers.md
     - condition: deduplication across sources (used by WFs 1, 2, 5a)
       path: references/dedup-engine.md
@@ -46,7 +46,9 @@ references:
       path: references/search-strategy.md
     - condition: RIS/BibTeX format specifications and field mappings
       path: references/ris-bibtex-format.md
-    - condition: no-MCP fallback discovery search (OpenAlex, stdlib) when the MCP server is unavailable
+    - condition: no-MCP equal-source discovery across PubMed/CrossRef/OpenAlex/arXiv
+      path: scripts/multi_source_search.py
+    - condition: OpenAlex-only author/query utility when that narrower workflow is requested
       path: scripts/academic_search.py
     - condition: multi-source .nbib/.ris/.bib downloading and conversion
       path: scripts/format-converter.py

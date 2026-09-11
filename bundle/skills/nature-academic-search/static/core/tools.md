@@ -8,7 +8,10 @@ Multi-source literature search, citation verification, citation format conversio
 
 | Tool | Source | Best For |
 |------|--------|----------|
+<!-- //============XJQ(本次修改：保留旧的三源默认说明但注释掉；MCP 与 no-MCP 的来源集合分别写明)====================//
 | `search_papers` | academic-search MCP | Default concurrent search across CrossRef, PubMed, arXiv; accepts opt-in Scopus / ScienceDirect sources |
+//================XJQ(本次修改：保留旧的三源默认说明 END===============// -->
+| `search_papers` | academic-search MCP | Independent search across every requested MCP source; default public set is PubMed, CrossRef, and arXiv; the no-MCP entry point additionally searches OpenAlex |
 | `get_paper_by_id` | academic-search MCP | DOI / PMID / arXiv ID details |
 | `get_citation` | academic-search MCP | DOI-based formatted citation |
 | `lookup_mesh` | academic-search MCP | MeSH term exploration |
@@ -48,6 +51,19 @@ Multi-source literature search, citation verification, citation format conversio
 | `pubmed_convert_ids` | DOI ↔ PMID ↔ PMCID conversion |
 | `pubmed_lookup_mesh` | MeSH term exploration and hierarchy |
 | `pubmed_lookup_citation` | Bibliographic citation → PMID lookup |
+
+<!-- //============XJQ(本次修改：新增无 MCP 四源入口说明，确保 PubMed/arXiv 不是“配置出现但未实际检索”)====================// -->
+
+### No-MCP equal-source entry point
+
+| Script | Source behavior |
+|--------|-----------------|
+| `scripts/multi_source_search.py` | Directly runs PubMed, CrossRef, OpenAlex, and arXiv independently, deduplicates by DOI/PMID/arXiv ID/title-author, and returns a source envelope with `searched`, `status`, `record_count`, `error`, and `ca_bundle`. |
+| `scripts/preflight.py` | Probes all four source endpoints with the same verified transport; arXiv also checks the official HTML search path when its API is rate-limited. |
+
+Use this route when the MCP server is unavailable or when a source-specific access audit is required. A failed source remains visible in the JSON result; it is never silently replaced by OpenAlex or another provider.
+
+<!-- //================XJQ(本次修改：新增无 MCP 四源入口说明 END===============// -->
 
 ## Shared modules
 

@@ -29,8 +29,14 @@ import time
 import json
 import argparse
 import xml.etree.ElementTree as ET
-from urllib.request import urlopen
+# //============XJQ(本次修改：保留原 urlopen 导入但注释掉，统一调用共享可信 TLS/CA/重试传输)====================//
+# from urllib.request import urlopen
+# //================XJQ(本次修改：保留原 urlopen 导入但注释掉，统一调用共享可信 TLS/CA/重试传输 END===============//
 from urllib.parse import urlencode
+
+# //============XJQ(本次修改：citation converter 统一使用 source_transport.fetch_text)====================//
+from source_transport import fetch_text
+# //================XJQ(本次修改：citation converter 统一使用 source_transport.fetch_text END===============//
 
 from converters import (
     convert_from_medline,
@@ -42,21 +48,37 @@ from converters import (
 EUTILS_BASE = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
 CROSSREF_BASE = "https://api.crossref.org/works"
 ARXIV_BASE = "https://export.arxiv.org/api/query"
+ARXIV_BASES = (
+    ARXIV_BASE,
+    "https://arxiv.org/api/query",
+)
 DELAY = 0.5
 
 
 # ── PubMed ──────────────────────────────────────────────────────
 
-def esearch(query, max_results=5):
+def esearch(query, max_results=5, retries=2):
     params = {"db": "pubmed", "term": query, "retmax": max_results, "retmode": "xml"}
     url = f"{EUTILS_BASE}/esearch.fcgi?{urlencode(params)}"
+    # //============XJQ(本次修改：保留原 PubMed urlopen 单次请求但注释掉，改用共享可信传输)====================//
+    # try:
+    #     with urlopen(url, timeout=30) as resp:
+    #         xml_data = resp.read().decode("utf-8")
+    #     root = ET.fromstring(xml_data)
+    #     id_list = root.find("IdList")
+    #     if id_list is not None:
+    #         return [e.text for e in id_list.findall("Id")]
+    #     return []
+    # except Exception as e:
+    #     print(f"  ESearch error: {e}")
+    #     return []
+    # //================XJQ(本次修改：保留原 PubMed urlopen 单次请求但注释掉，改用共享可信传输 END===============//
     try:
-        with urlopen(url, timeout=30) as resp:
-            xml_data = resp.read().decode("utf-8")
+        xml_data = fetch_text(url, source="pubmed", timeout=30, retries=max(2, int(retries)))
         root = ET.fromstring(xml_data)
         id_list = root.find("IdList")
         if id_list is not None:
-            return [e.text for e in id_list.findall("Id")]
+            return [e.text for e in id_list.findall("Id") if e.text]
         return []
     except Exception as e:
         print(f"  ESearch error: {e}")
@@ -66,12 +88,14 @@ def esearch(query, max_results=5):
 def efetch_medline(pmid, retries=1):
     params = {"db": "pubmed", "id": pmid, "rettype": "medline", "retmode": "text"}
     url = f"{EUTILS_BASE}/efetch.fcgi?{urlencode(params)}"
-    for attempt in range(retries):
+    # //============XJQ(本次修改：保留原外层重试次数但将最少尝试次数提升到 2，避免默认 retries=1 时不能恢复瞬时失败)====================//
+    # for attempt in range(retries):
+    # //================XJQ(本次修改：保留原外层重试次数但将最少尝试次数提升到 2，避免默认 retries=1 时不能恢复瞬时失败 END===============//
+    for attempt in range(max(2, int(retries))):
         try:
-            with urlopen(url, timeout=30) as resp:
-                return resp.read().decode("utf-8")
+            return fetch_text(url, source="pubmed", timeout=30, retries=1)
         except Exception as e:
-            if attempt == retries - 1:
+            if attempt == max(2, int(retries)) - 1:
                 print(f"  EFetch error for PMID {pmid}: {e}")
                 return None
             time.sleep(DELAY * (attempt + 1))
@@ -129,13 +153,23 @@ def download_crossref(doi, output_dir, fmt, retries=1):
     print(f"  Downloading DOI: {doi}")
     time.sleep(DELAY)
     url = f"{CROSSREF_BASE}/{doi}"
-    for attempt in range(retries):
+    # //============XJQ(本次修改：保留原 CrossRef urlopen 单次请求循环但注释掉，改用共享可信传输并保证至少两次尝试)====================//
+    # for attempt in range(retries):
+    #     try:
+    #         with urlopen(url, timeout=30) as resp:
+    #             data = json.loads(resp.read().decode("utf-8"))
+    #         break
+    #     except Exception as e:
+    #         if attempt == retries - 1:
+    #             return False, f"CrossRef API error for DOI {doi}: {e}"
+    #         time.sleep(DELAY * (attempt + 1))
+    # //================XJQ(本次修改：保留原 CrossRef urlopen 单次请求循环但注释掉，改用共享可信传输并保证至少两次尝试 END===============//
+    for attempt in range(max(2, int(retries))):
         try:
-            with urlopen(url, timeout=30) as resp:
-                data = json.loads(resp.read().decode("utf-8"))
+            data = json.loads(fetch_text(url, source="crossref", timeout=30, retries=1))
             break
         except Exception as e:
-            if attempt == retries - 1:
+            if attempt == max(2, int(retries)) - 1:
                 return False, f"CrossRef API error for DOI {doi}: {e}"
             time.sleep(DELAY * (attempt + 1))
 
@@ -167,16 +201,29 @@ def download_arxiv(arxiv_id, output_dir, fmt, retries=1):
     print(f"  Downloading arXiv: {arxiv_id}")
     time.sleep(DELAY)
     params = {"id_list": arxiv_id, "max_results": 1}
-    url = f"{ARXIV_BASE}?{urlencode(params)}"
-    for attempt in range(retries):
+    # //============XJQ(本次修改：保留原 arXiv 单端点 urlopen 下载但注释掉，改用可信传输和两个官方端点)====================//
+    # url = f"{ARXIV_BASE}?{urlencode(params)}"
+    # for attempt in range(retries):
+    #     try:
+    #         with urlopen(url, timeout=30) as resp:
+    #             xml_data = resp.read().decode("utf-8")
+    #         break
+    #     except Exception as e:
+    #         if attempt == retries - 1:
+    #             return False, f"arXiv API error for ID {arxiv_id}: {e}"
+    #         time.sleep(DELAY * (attempt + 1))
+    # //================XJQ(本次修改：保留原 arXiv 单端点 urlopen 下载但注释掉，改用可信传输和两个官方端点 END===============//
+    xml_data = None
+    last_error = None
+    for endpoint in ARXIV_BASES:
+        url = f"{endpoint}?{urlencode(params)}"
         try:
-            with urlopen(url, timeout=30) as resp:
-                xml_data = resp.read().decode("utf-8")
+            xml_data = fetch_text(url, source="arxiv", timeout=15, retries=max(2, int(retries)))
             break
         except Exception as e:
-            if attempt == retries - 1:
-                return False, f"arXiv API error for ID {arxiv_id}: {e}"
-            time.sleep(DELAY * (attempt + 1))
+            last_error = e
+    if xml_data is None:
+        return False, f"arXiv API error for ID {arxiv_id}: {last_error}"
 
     root = ET.fromstring(xml_data)
     content = convert_from_arxiv(root, fmt)

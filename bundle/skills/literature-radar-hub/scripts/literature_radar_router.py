@@ -383,7 +383,10 @@ def build_plan(mode: str, config: dict[str, Any], config_path: str | Path = "", 
             "run_dir": run_dir,
             "max_papers_per_journal": cap,
             "required_actions": [
-                "Use nature-academic-search multi-source-search (MCP first; PubMed first for biomedical topics; Crossref/OpenAlex/arXiv supplement; record failures).",
+                # //============XJQ(本次修改：保留原来的 PubMed-first action 但注释掉，改为四源平级独立检索并记录状态)====================//
+                # "Use nature-academic-search multi-source-search (MCP first; PubMed first for biomedical topics; Crossref/OpenAlex/arXiv supplement; record failures).",
+                # //================XJQ(本次修改：保留原来的 PubMed-first action 但注释掉，改为四源平级独立检索并记录状态 END===============//
+                "Use nature-academic-search multi-source-search; run every requested PubMed/Crossref/OpenAlex/arXiv source independently, preserve searched/status/record_count/error, and do not assign source priority.",
                 "Use zotero-literature-visualizer to collect/classify MRI or Zotero records and render the interactive dashboard.",
                 f"Run cap_journal_papers.py with --max-per-journal {cap} after date/MRI-context filtering and deduplication.",
                 "Run translate_dashboard_zh.py so every details[*].zh field is Chinese while details[*].en remains the evidence layer.",
@@ -426,7 +429,10 @@ def build_plan(mode: str, config: dict[str, Any], config_path: str | Path = "", 
         "email_status_values": EMAIL_STATUS_VALUES,
         "paper_vault_is_optional": True,
         "required_actions": [
-            "Use nature-academic-search multi-source-search for the weekly discovery route; use PubMed first for biomedical records and Crossref/OpenAlex/arXiv as supplements.",
+            # //============XJQ(本次修改：保留原来的 PubMed-first weekly action 但注释掉，改为所有配置来源平级执行)====================//
+            # "Use nature-academic-search multi-source-search for the weekly discovery route; use PubMed first for biomedical records and Crossref/OpenAlex/arXiv as supplements.",
+            # //================XJQ(本次修改：保留原来的 PubMed-first weekly action 但注释掉，改为所有配置来源平级执行 END===============//
+            "Use nature-academic-search multi-source-search for the weekly discovery route; execute every configured source independently, including PubMed, Crossref, OpenAlex, and arXiv when selected, and retain source-level failures.",
             f"Run the daily-literature-digest fetch command: {fetch}",
             "Write the complete Chinese weekly Markdown from title/abstract/open metadata; label arXiv/preprints and do not infer missing-abstract methods or results.",
             "Resolve the selected delivery route: Gmail checks gmail:gmail and Gmail MCP/app send actions (either send-capable path is sufficient); other email checks its provider connector then offers SMTP, browser manual send, or local-only; local-only does not send.",

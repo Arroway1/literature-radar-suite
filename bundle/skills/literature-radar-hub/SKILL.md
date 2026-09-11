@@ -325,9 +325,11 @@ branch's configuration, evidence, notes, and output directory separate.
 ## Shared evidence and access rules
 
 **REQUIRED SEARCH SUB-SKILL:** Use `nature-academic-search` for coordinated
-multi-source discovery. For biomedical/MRI
-  records, try PubMed first, then Crossref/OpenAlex/arXiv supplements; use the
-  MCP route when available and the official public-source fallback otherwise.
+multi-source discovery. For biomedical/MRI records, execute every requested
+source independently—PubMed, Crossref, OpenAlex, and arXiv are peer sources,
+not a priority queue. Use the MCP route when available and the official
+public-source entry point otherwise; preserve each source's searched/status/
+record_count/error and never silently substitute OpenAlex for PubMed or arXiv.
 - Deduplicate by normalized DOI. Without DOI, use normalized title plus first
   author and require title-token Jaccard >= 0.90 before merging.
 - Require explicit MRI/MR imaging/magnetic-resonance context for MRI runs.

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Academic Search Skill + MCP Server Installer for Claude Code
+# //============XJQ(本次修改：保留旧的 email 参数用法但改为可选，PubMed 无 email 也会执行)====================//
 # Usage: bash install.sh [PUBMED_EMAIL]
+# //================XJQ(本次修改：保留旧的 email 参数用法但改为可选，PubMed 无 email 也会执行 END===============//
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -9,11 +11,14 @@ MCP_TARGET="${CLAUDE_DIR}/mcp_servers/academic-search"
 SKILL_TARGET="${CLAUDE_DIR}/skills/academic-search"
 MCP_JSON="${CLAUDE_DIR}/.mcp.json"
 
-PUBMED_EMAIL="${1:-user@example.com}"
+# //============XJQ(本次修改：保留默认 user@example.com 赋值但注释掉，避免伪造用户身份；email 为空时仍可检索)====================//
+# PUBMED_EMAIL="${1:-user@example.com}"
+# //================XJQ(本次修改：保留默认 user@example.com 赋值但注释掉，避免伪造用户身份；email 为空时仍可检索 END===============//
+PUBMED_EMAIL="${1:-}"
 
 echo "=== Academic Search Installer ==="
 echo "Target: ${CLAUDE_DIR}"
-echo "PubMed email: ${PUBMED_EMAIL}"
+echo "PubMed email (optional): ${PUBMED_EMAIL:-not configured}"
 echo
 
 required_paths=(
@@ -141,7 +146,7 @@ echo "  Skill      : ${SKILL_TARGET}/"
 echo
 echo "Next steps:"
 echo "  1. Restart Claude Code (or /clear)"
-echo "  2. Set your PubMed email in config.toml or PUBMED_EMAIL env var"
+echo "  2. (Optional) Set your PubMed email in config.toml or PUBMED_EMAIL env var for NCBI polite-pool identification"
 echo "  3. (Optional) Add NCBI_API_KEY for higher rate limits"
 echo "  4. Test: ask Claude 'search papers about CRISPR'"
 echo

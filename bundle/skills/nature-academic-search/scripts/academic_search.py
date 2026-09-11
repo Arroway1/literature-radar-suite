@@ -2,16 +2,15 @@
 # /// script
 # requires-python = ">=3.10"
 # ///
-"""No-MCP fallback search for nature-academic-search (OpenAlex, stdlib only).
+"""OpenAlex author/query utility for nature-academic-search (stdlib only).
 
-This is the graceful-degradation path for agents/environments that do not mount
-the MCP server (plain CLI use, skill auto-discovery, CI). It mirrors what
+This remains useful for author disambiguation and OpenAlex-only queries. For a
+four-source search when the MCP server is unavailable, use
+``multi_source_search.py``. This script mirrors what
 `nature-citation/scripts/nature_citation.py` already does for CrossRef: a single
 self-contained file hitting a public HTTP API with no third-party dependencies.
 
-Source: OpenAlex (https://openalex.org) — free, no API key. OpenAlex indexes
-CrossRef, PubMed and arXiv-deposited works, so one endpoint covers journals,
-preprints and most of the T1/T2/T3 sources for *discovery*. Pair it with
+Source: OpenAlex (https://openalex.org) — free, no API key. Pair it with
 `format-converter.py` to download/convert the chosen DOIs/PMIDs into
 .ris/.bib/.enw citation files — together they make the search→export workflow
 runnable without MCP.

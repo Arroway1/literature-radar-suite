@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "suite_name": "literature-radar-suite",
-  "suite_version": "0.1.1",
+  "suite_version": "0.1.2",
   "bundle_root": "bundle/skills",
   "target_root": "<CodexHome>/skills",
   "update_policy": "bundle_release",

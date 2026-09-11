@@ -1,7 +1,11 @@
 ---
 name: paper-close-reading
-description: Use when the user asks to read a paper closely, continue to the next section, explain selected text, follow a three-pass reading process, inspect cited visual evidence, critique experiments, resume a multi-turn reading, or produce reusable research notes with precise source locations, methods, metrics, limitations, and task transfer; it provides rigorous, source-grounded close reading for academic papers, reports, PDFs, sections, figures, tables, and appendices.
+description: Use when the user asks to read a paper closely, continue to the next section, explain selected text, follow a three-pass reading process, inspect cited visual evidence, critique experiments, resume a multi-turn reading, produce reusable research notes, or consolidate completed close-reading notes into the current paper's literature dashboard; it provides rigorous, source-grounded close reading for academic papers, reports, PDFs, sections, figures, tables, and appendices.
 ---
+
+<!-- ============XJQ(preserve prior skill description)==================== -->
+<!-- Original description: Use when the user asks to read a paper closely, continue to the next section, explain selected text, follow a three-pass reading process, inspect cited visual evidence, critique experiments, resume a multi-turn reading, or produce reusable research notes with precise source locations, methods, metrics, limitations, and task transfer; it provides rigorous, source-grounded close reading for academic papers, reports, PDFs, sections, figures, tables, and appendices. -->
+<!-- ================XJQ(preserve prior skill description)END=============== -->
 
 # Paper Close Reading
 
@@ -247,6 +251,12 @@ Use this generic pattern:
 - Does it allow uncertainty, abstention, boundary cases, or non-applicability when relevant?
 - Does it cover the target deployment or research distribution?
 - Does it report the reliability, generalization, cost, or risk metrics needed for the user's goal?
+
+<!-- ============XJQ(route explicit dashboard note consolidation)==================== -->
+## Dashboard Reading Notes
+
+When the user explicitly asks to consolidate the preceding close reading, including annotation Q&A, into the current paper's dashboard reading notes, treat that request as authorization to update only the matched card and named/current dashboard. **REQUIRED SUB-SKILL:** Use `zotero-literature-visualizer` for dashboard rendering and verification. Read [references/dashboard-note-sync.md](references/dashboard-note-sync.md), consolidate the complete session, and use the deterministic sync script. Do not infer permission to update other cards, rerun discovery, commit, or publish.
+<!-- ================XJQ(route explicit dashboard note consolidation)END=============== -->
 
 ## Output Artifacts
 

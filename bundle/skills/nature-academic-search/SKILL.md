@@ -35,7 +35,7 @@ Read [manifest.yaml](manifest.yaml). It declares the `workflow` axis, the allowe
 Also read every file listed under `always_load`:
 
 - `static/core/tools.md` — the MCP tool inventory (core search, extended search, PubMed utilities) and the shared-module map.
-- `static/core/routing-and-ops.md` — the T1→T2→T3 source routing quick guide, environment setup, error handling, and limitations.
+- `static/core/routing-and-ops.md` — the source coverage/access matrix, environment setup, error handling, and limitations; it does not impose source priority.
 
 ### 2. Detect the workflow
 
@@ -57,7 +57,11 @@ Read the file mapped for each detected workflow (under `references/workflows/`).
 
 Apply the loaded material in this order:
 
-1. Core tools and routing (`core/tools.md`, `core/routing-and-ops.md`) — which MCP tool for which need, and the T1→T2→T3 fallback chain that is the standard execution order across all workflows.
+<!-- //============XJQ(本次修改：保留旧的 T1→T2→T3 固定优先级表述但注释掉；来源检索改为用户指定来源平级独立执行)====================//
+1. Core tools and routing (`core/tools.md`, `core/routing-and-ops.md`) — which MCP tool is available for each need, and what reliability/access notes apply to each source.
+//================XJQ(本次修改：保留旧的 T1→T2→T3 固定优先级表述 END===============// -->
+
+1. Core tools and routing (`core/tools.md`, `core/routing-and-ops.md`) — which MCP tool is available for each need, and what reliability/access notes apply to each source. For discovery, PubMed, Crossref, OpenAlex, and arXiv are peer sources: run every requested source independently, preserve each source's `searched`/`status`/`record_count`/`error`, and never silently replace one source with another.
 2. The workflow fragment — its specific steps.
 3. Shared modules and scripts on demand (dedup, citation parser, search strategy, RIS/BibTeX format, format converter).
 
@@ -65,7 +69,7 @@ Report specific tool failures and continue with remaining tools; broaden terms w
 
 ### 5. Reach for references only when needed
 
-The files under `references/` (and `scripts/`) are deep references, not defaults. Open them on demand per the `references.on_demand` table in the manifest — for example `references/source-tiers.md` for the full reliability classification, `references/dedup-engine.md` / `references/citation-parser.md` / `references/search-strategy.md` / `references/ris-bibtex-format.md` for the shared modules, and `scripts/academic_search.py` (no-MCP fallback discovery search) / `scripts/format-converter.py` / `scripts/preflight.py` for the tooling.
+The files under `references/` (and `scripts/`) are deep references, not defaults. Open them on demand per the `references.on_demand` table in the manifest — for example `references/source-tiers.md` for reliability/access notes, `references/dedup-engine.md` / `references/citation-parser.md` / `references/search-strategy.md` / `references/ris-bibtex-format.md` for the shared modules, and `scripts/multi_source_search.py` (no-MCP equal-source discovery), `scripts/academic_search.py` (OpenAlex author/query utility), `scripts/format-converter.py` / `scripts/preflight.py` for the tooling.
 
 ## Why this split
 

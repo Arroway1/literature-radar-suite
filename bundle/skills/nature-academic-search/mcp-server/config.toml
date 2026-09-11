@@ -1,5 +1,7 @@
 [pubmed]
-email = ""  # Set your PubMed email here or via PUBMED_EMAIL env var
+# //============XJQ(本次修改：明确 PubMed email 仅用于礼貌池标识，不是检索前置条件)====================//
+email = ""  # Optional; set here or via PUBMED_EMAIL for NCBI polite-pool identification
+# //================XJQ(本次修改：明确 PubMed email 仅用于礼貌池标识，不是检索前置条件 END===============//
 api_key = ""
 cache_dir = "~/.cache/academic-search"
 cache_ttl = 86400

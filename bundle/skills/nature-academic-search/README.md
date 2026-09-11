@@ -4,7 +4,7 @@
 
 ## 功能
 
-- **多源并发搜索**：默认查询 CrossRef、PubMed、arXiv，并合并返回结果。
+- **多源并发搜索**：MCP 默认独立查询 CrossRef、PubMed、arXiv；无 MCP 时通过统一入口独立查询 PubMed、CrossRef、OpenAlex、arXiv，并保留来源状态。
 - **按 ID 获取详情**：支持 DOI、PMID、arXiv ID 自动识别。
 - **格式化引用**：支持 APA、Nature、IEEE、Vancouver 等风格。
 - **MeSH 词表查询**：辅助构建精准 PubMed 检索式。
@@ -16,12 +16,21 @@
 插件默认通过 `uv` 启动隔离运行环境：
 
 ```bash
-uv run --no-project --directory <mcp-server> --with "mcp>=1.0.0,<2.0.0" --with "requests>=2.28.0,<3.0.0" --with "toml>=0.10.2,<2.0.0" --with "lxml>=4.9.0,<6.0.0" --with "pybliometrics>=4.4.1,<5.0.0" python academic_search_server.py
+uv run --no-project --directory <mcp-server> --with "mcp>=1.0.0,<2.0.0" --with "requests>=2.28.0,<3.0.0" --with "certifi>=2024.0.0,<2027.0.0" --with "toml>=0.10.2,<2.0.0" --with "lxml>=4.9.0,<6.0.0" --with "pybliometrics>=4.4.1,<5.0.0" python academic_search_server.py
 ```
 
-PubMed 需要在环境变量 `PUBMED_EMAIL` 或 `mcp-server/config.toml` 中配置邮箱。Scopus / ScienceDirect 是可选 provider，复用本机 `pybliometrics` 配置，默认读取 `~/.config/pybliometrics.cfg`；不要把 Elsevier API key 写入插件文件。
+PubMed email 是可选的礼貌池标识，不配置也会执行检索。若遇到 TLS 证书链不完整，可设置 `ACADEMIC_SEARCH_CA_BUNDLE` 指向可信 PEM；验证不会被关闭。Scopus / ScienceDirect 是可选 provider，复用本机 `pybliometrics` 配置，默认读取 `~/.config/pybliometrics.cfg`；不要把 Elsevier API key 写入插件文件。
 
 `search_papers` 只有在 `sources` 显式包含 `scopus` / `sciencedirect` 时才会调用 Elsevier-backed provider，以避免无意消耗 Elsevier API 配额。
+
+## 无 MCP 四源检索
+
+```bash
+python scripts/multi_source_search.py "GRE fat saturation MRI" --limit 20 --output results.json
+python scripts/multi_source_search.py "fat saturation MRI" --sources pubmed,arxiv --limit 5 --smoke-test
+```
+
+PubMed、CrossRef、OpenAlex、arXiv 是平级来源；每个来源都会独立执行，JSON 中保留 `searched`、`status`、`record_count`、`error`、`ca_bundle`。arXiv API 限流时会透明地尝试官方搜索页，并标注 `retrieval_mode`；不会把 OpenAlex 静默当作 PubMed/arXiv 的替代。
 
 ## MCP 工具
 

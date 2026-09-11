@@ -1,7 +1,9 @@
 # //============XJQ(本次修改：测试统一入口的 visualizer 与 weekly-email 两种模式）====================//
 import unittest
 from pathlib import Path
-from tempfile import TemporaryDirectory
+# //============XJQ(本次修改：保留 TemporaryDirectory 导入但注释掉，测试不需要实际创建临时目录)====================//
+# from tempfile import TemporaryDirectory
+# //================XJQ(本次修改：保留 TemporaryDirectory 导入但注释掉，测试不需要实际创建临时目录 END===============//
 
 from literature_radar_router import ConfigError, build_dependency_matrix, build_plan, dependency_check
 
@@ -32,6 +34,12 @@ class LiteratureRadarRouterTests(unittest.TestCase):
         self.assertIn("browser_pdf_downloader.py", matrix["sciencedirect-live-session-fetcher"]["fallback"])
         self.assertIn("sciencedirect-live-session-fetcher", plan["dependency_check"]["missing_optional"])
         self.assertIn("是否允许安装", plan["dependency_check"]["user_prompt"])
+        # //============XJQ(本次修改：验证 MRI 文献检索改为 PubMed/Crossref/OpenAlex/arXiv 平级执行，不再使用 PubMed-first 语义)====================//
+        action_text = " ".join(plan["required_actions"])
+        self.assertIn("PubMed/Crossref/OpenAlex/arXiv", action_text)
+        self.assertIn("do not assign source priority", action_text)
+        self.assertNotIn("PubMed first for biomedical", action_text)
+        # //================XJQ(本次修改：验证 MRI 文献检索改为 PubMed/Crossref/OpenAlex/arXiv 平级执行，不再使用 PubMed-first 语义 END===============//
         # //================XJQ(本次修改：验证统一入口暴露完整依赖矩阵与缺失依赖处理提示 END===============//
 
     # //============XJQ(本次修改：验证日报配置提示包含六个字段及 MRI 参考值)====================//
@@ -73,9 +81,13 @@ class LiteratureRadarRouterTests(unittest.TestCase):
 
     def test_missing_required_dependency_pauses_and_prompts_for_install(self) -> None:
         # //============XJQ(本次修改：验证必需依赖缺失时必须暂停并询问是否允许安装)====================//
-        with TemporaryDirectory() as temp_dir:
-            matrix = build_dependency_matrix(Path(temp_dir))
-            result = dependency_check("visualizer", matrix)
+        # //============XJQ(本次修改：保留系统 Temp 夹具但注释掉，改用不会创建文件的虚拟 skill root 避免本机 Temp ACL 干扰)====================//
+        # with TemporaryDirectory() as temp_dir:
+        #     matrix = build_dependency_matrix(Path(temp_dir))
+        #     result = dependency_check("visualizer", matrix)
+        # //================XJQ(本次修改：保留系统 Temp 夹具但注释掉，改用不会创建文件的虚拟 skill root 避免本机 Temp ACL 干扰 END===============//
+        matrix = build_dependency_matrix(Path.cwd() / "__missing_skill_root_for_test__")
+        result = dependency_check("visualizer", matrix)
         self.assertIn("nature-academic-search", result["missing_required"])
         self.assertTrue(result["must_pause_before_execution"])
         self.assertIn("是否允许安装", result["user_prompt"])

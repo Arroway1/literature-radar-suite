@@ -10,6 +10,7 @@ import requests
 
 from utils.config import get_config
 from utils.errors import DataSourceError
+from utils.http import requests_verify
 from utils.logging import setup_logging
 
 logger = setup_logging()
@@ -34,11 +35,40 @@ def _throttle(api_key: str) -> None:
     _last_request_ts = time.monotonic()
 
 
+# //============XJQ(本次修改：保留原始 PubMed 单次请求实现，改为带可信 CA 和有限重试的新实现)====================//
+# def _get(endpoint: str, params: dict[str, Any], timeout: int = 30) -> requests.Response:
+#     """Send GET request to NCBI E-utilities with throttling and error handling."""
+#     cfg = get_config()
+#     api_key = cfg.pubmed_api_key
+#     _throttle(api_key)
+#     merged = dict(params)
+#     if cfg.pubmed_email:
+#         merged["email"] = cfg.pubmed_email
+#     if api_key:
+#         merged["api_key"] = api_key
+#     url = BASE_URL + endpoint
+#     try:
+#         resp = requests.get(url, params=merged, timeout=timeout)
+#         resp.raise_for_status()
+#     except requests.Timeout as exc:
+#         raise DataSourceError(SOURCE_NAME, f"Request timed out: {url}", exc) from exc
+#     except requests.HTTPError as exc:
+#         status = exc.response.status_code if exc.response is not None else "?"
+#         raise DataSourceError(SOURCE_NAME, f"HTTP {status} from {url}", exc) from exc
+#     except requests.RequestException as exc:
+#         raise DataSourceError(SOURCE_NAME, f"Request failed: {url}", exc) from exc
+#     return resp
+# //================XJQ(本次修改：保留原始 PubMed 单次请求实现，改为带可信 CA 和有限重试的新实现 END===============//
+
+# //============XJQ(本次修改：PubMed email 改为可选参数，并为 TLS/429/5xx/连接失败提供有限重试)====================//
+_TRANSIENT_HTTP = {408, 425, 429, 500, 502, 503, 504}
+_MAX_ATTEMPTS = 3
+
+
 def _get(endpoint: str, params: dict[str, Any], timeout: int = 30) -> requests.Response:
-    """Send GET request to NCBI E-utilities with throttling and error handling."""
+    """Send a verified PubMed request; email is recommended but not required."""
     cfg = get_config()
     api_key = cfg.pubmed_api_key
-
     _throttle(api_key)
 
     merged = dict(params)
@@ -48,20 +78,44 @@ def _get(endpoint: str, params: dict[str, Any], timeout: int = 30) -> requests.R
         merged["api_key"] = api_key
 
     url = BASE_URL + endpoint
-    try:
-        resp = requests.get(url, params=merged, timeout=timeout)
-        resp.raise_for_status()
-    except requests.Timeout as exc:
-        raise DataSourceError(SOURCE_NAME, f"Request timed out: {url}", exc) from exc
-    except requests.HTTPError as exc:
-        status = exc.response.status_code if exc.response is not None else "?"
-        raise DataSourceError(
-            SOURCE_NAME, f"HTTP {status} from {url}", exc
-        ) from exc
-    except requests.RequestException as exc:
-        raise DataSourceError(SOURCE_NAME, f"Request failed: {url}", exc) from exc
+    verify = requests_verify()
+    last_error: Exception | None = None
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        try:
+            resp = requests.get(
+                url,
+                params=merged,
+                timeout=timeout,
+                verify=verify,
+            )
+            status = getattr(resp, "status_code", 200)
+            if status in _TRANSIENT_HTTP and attempt < _MAX_ATTEMPTS:
+                time.sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
+                continue
+            resp.raise_for_status()
+            return resp
+        except requests.Timeout as exc:
+            last_error = exc
+            if attempt < _MAX_ATTEMPTS:
+                time.sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
+                continue
+            raise DataSourceError(SOURCE_NAME, f"Request timed out: {url}", exc) from exc
+        except requests.HTTPError as exc:
+            last_error = exc
+            status = exc.response.status_code if exc.response is not None else "?"
+            if status in _TRANSIENT_HTTP and attempt < _MAX_ATTEMPTS:
+                time.sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
+                continue
+            raise DataSourceError(SOURCE_NAME, f"HTTP {status} from {url}", exc) from exc
+        except requests.RequestException as exc:
+            last_error = exc
+            if attempt < _MAX_ATTEMPTS:
+                time.sleep(min(8.0, 0.5 * (2 ** (attempt - 1))))
+                continue
+            raise DataSourceError(SOURCE_NAME, f"Request failed: {url}: {exc}", exc) from exc
 
-    return resp
+    raise DataSourceError(SOURCE_NAME, f"Request failed: {url}: {last_error}", last_error)
+# //================XJQ(本次修改：PubMed email 改为可选参数，并为 TLS/429/5xx/连接失败提供有限重试 END===============//
 
 
 def _parse_article(article: ET.Element) -> dict[str, Any]:
@@ -180,11 +234,13 @@ class PubMedSource:
             raise DataSourceError(SOURCE_NAME, "Empty search query")
 
         cfg = get_config()
-        if not cfg.pubmed_email:
-            raise DataSourceError(
-                SOURCE_NAME,
-                "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
-            )
+        # //============XJQ(本次修改：保留原 email 强制门槛但注释掉；NCBI email 仅作礼貌池标识，不作为访问前置条件)====================//
+        # if not cfg.pubmed_email:
+        #     raise DataSourceError(
+        #         SOURCE_NAME,
+        #         "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
+        #     )
+        # //================XJQ(本次修改：保留原 email 强制门槛但注释掉；NCBI email 仅作礼貌池标识，不作为访问前置条件 END===============//
 
         rows = min(rows, cfg.max_rows)
         sort_param = "relevance" if sort == "relevance" else "pub_date"
@@ -252,11 +308,13 @@ class PubMedSource:
             raise DataSourceError(SOURCE_NAME, f"Invalid PMID: {pmid}")
 
         cfg = get_config()
-        if not cfg.pubmed_email:
-            raise DataSourceError(
-                SOURCE_NAME,
-                "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
-            )
+        # //============XJQ(本次修改：保留 get_by_pmid 的 email 强制门槛但注释掉，允许无 email 获取 PMID)====================//
+        # if not cfg.pubmed_email:
+        #     raise DataSourceError(
+        #         SOURCE_NAME,
+        #         "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
+        #     )
+        # //================XJQ(本次修改：保留 get_by_pmid 的 email 强制门槛但注释掉，允许无 email 获取 PMID END===============//
 
         fetch_params: dict[str, Any] = {
             "db": "pubmed",
@@ -289,11 +347,13 @@ class PubMedSource:
             raise DataSourceError(SOURCE_NAME, "Empty MeSH lookup term")
 
         cfg = get_config()
-        if not cfg.pubmed_email:
-            raise DataSourceError(
-                SOURCE_NAME,
-                "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
-            )
+        # //============XJQ(本次修改：保留 MeSH lookup 的 email 强制门槛但注释掉，统一允许无 email 访问 NCBI)====================//
+        # if not cfg.pubmed_email:
+        #     raise DataSourceError(
+        #         SOURCE_NAME,
+        #         "PubMed email not configured. Set PUBMED_EMAIL env var or [pubmed].email in config.toml",
+        #     )
+        # //================XJQ(本次修改：保留 MeSH lookup 的 email 强制门槛但注释掉，统一允许无 email 访问 NCBI END===============//
 
         # Use esearch on MeSH database
         search_params: dict[str, Any] = {
