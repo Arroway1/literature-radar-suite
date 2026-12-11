@@ -367,6 +367,32 @@ collection, classification, Chinese evidence fields, and dashboard rendering.
    counts, CJK ZH fields, DOI/journal links, local-PDF links when present, and
    absence of `待补充`, `Add a concise...`, mojibake, and replacement characters.
 
+<!-- //============XJQ(看板引用和期刊指标必交)====================// -->
+
+### Mandatory citation and journal evidence
+
+- Deliver an in-collection citation network and paper-level citation counts for every dashboard. Record provider, snapshot date, matched/total DOI records, reference coverage and verified edge count. If OpenAlex fails, query an independent documented source such as Crossref by DOI. Verify directed edges from reference evidence. Preserve unknown counts as unknown and report partial coverage in the dashboard.
+- Check official JIF and CAS partition for every included journal. Publish a journal evidence table with the value, citation year or CAS edition, category for CAS, source, date and verification status. If evidence remains inaccessible, show the exact gap and reason. Do not substitute CiteScore, JCR quartile or an unofficial proxy. Apply a metric inclusion threshold only if it is part of the run's scope.
+- Before delivery, open the final dashboard. Verify both evidence sections are visible, citation and JIF sorts use the verified data, and displayed counts agree with the evidence files. Declare unresolved mandatory evidence explicitly in the dashboard and handoff. A source failure does not make a mandatory item optional.
+- Match available local PDFs by DOI or title. PDF and Zotero links may remain pending while files or identifiers are unavailable. Report linked and pending counts. A PDF link does not upgrade an abstract-only card until substantive full-text inspection.
+
+<!-- //================XJQ(看板引用和期刊指标必交)END===============// -->
+
+<!-- //============XJQ(交互看板检索入库及证据补全)====================// -->
+
+### Dashboard search and persistent add
+
+When the user requests search-and-add, or maintains a dashboard that already
+offers it, follow [the incremental library workflow](references/visualizer-mode.md#incremental-library-search-and-add).
+An explicit search that has no local match offers “检索并加入” and “取消”.
+An accepted addition must persist in the selected library and run the same
+classification, journal evidence, and citation checks as the initial collection.
+Report verified results and any remaining gaps in the live dashboard. Keep the
+original selection available after reload and provide the local launch entry
+point when the feature uses a local service.
+
+<!-- //================XJQ(交互看板检索入库及证据补全)END===============// -->
+
 MRI journal registry and the exact cap/translation commands are in
 `references/visualizer-mode.md`.
 
