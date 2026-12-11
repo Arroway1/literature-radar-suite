@@ -134,6 +134,14 @@ local PDF paths match the retained metadata.
    For no result or an outage, show the source status and leave the library
    intact. Deduplicate on write by normalized DOI or the hub's title-and-author
    rule, including concurrent requests.
+   <!-- //============XJQ(防止唯一命中时检索忙碌状态阻止自动入库)====================// -->
+   For a unique exact DOI match, release the search handler's busy flag
+   immediately before calling the add handler, with no asynchronous gap.
+   The add handler acquires its own busy state and keeps controls disabled
+   while enrichment and saving run. Show enrichment progress and handle
+   failure by showing the error and restoring the available actions.
+   Apply the same handoff to unique exact title matches.
+   <!-- //================XJQ(防止唯一命中时检索忙碌状态阻止自动入库)END===============// -->
 3. **Classify and verify before marking an addition complete.** Reuse the
    dashboard taxonomy for a primary theme and method, citing the article
    abstract or publisher evidence. If evidence is insufficient, show what is
@@ -171,5 +179,12 @@ local PDF paths match the retained metadata.
    table, and graph agree. Exercise a source failure and confirm that partial
    results and evidence gaps are visible. Treat browser-only storage as
    unsuitable when the user selected a shared directory-backed library.
+   <!-- //============XJQ(用 DOI 实际检索并加入验证精确命中分支)====================// -->
+   Include a DOI-only regression check using a paper outside the current
+   library. Click “检索并加入” and confirm that a unique match advances from
+   searching to enrichment and save without a second candidate click.
+   Verify one saved record, its IF source and year, theme and method, and the
+   expected cited-paper edge and provenance in the rendered graph and details.
+   <!-- //================XJQ(用 DOI 实际检索并加入验证精确命中分支)END===============// -->
 
 <!-- //================XJQ(新增文献检索确认、共享账本与图谱证据同步)END===============// -->

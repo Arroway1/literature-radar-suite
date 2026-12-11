@@ -385,6 +385,11 @@ collection, classification, Chinese evidence fields, and dashboard rendering.
 When the user requests search-and-add, or maintains a dashboard that already
 offers it, follow [the incremental library workflow](references/visualizer-mode.md#incremental-library-search-and-add).
 An explicit search that has no local match offers “检索并加入” and “取消”.
+<!-- //============XJQ(DOI 精确命中后移交入库状态)====================// -->
+A unique exact DOI match proceeds directly to enrichment and save after user
+acceptance. Hand off the search busy state to the add handler so a successful
+search cannot leave the dialog stuck. Verify this path in the browser.
+<!-- //================XJQ(DOI 精确命中后移交入库状态)END===============// -->
 An accepted addition must persist in the selected library and run the same
 classification, journal evidence, and citation checks as the initial collection.
 Report verified results and any remaining gaps in the live dashboard. Keep the
